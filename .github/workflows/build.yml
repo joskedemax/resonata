@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install ARM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi \
+            libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Build libDaisy and DaisySP
+        run: |
+          make -C libDaisy -j"$(nproc)"
+          make -C DaisySP -j"$(nproc)"
+      - name: Build firmware
+        run: make -j"$(nproc)"
+      - name: Build hardware test firmware
+        run: |
+          mkdir -p artifacts && cp build/resonata.bin artifacts/
+          make clean && make HWTEST=1 -j"$(nproc)"
+          cp build/resonata.bin artifacts/resonata-hwtest.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resonata-firmware
+          path: artifacts/*.bin
+
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Run DSP tests
+        run: make test
